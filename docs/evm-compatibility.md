@@ -420,6 +420,39 @@ upgrade (Cancun → Prague was never rolled out separately).
 
 Reference list: Fusaka meta EIP (execution + consensus): https://eips.ethereum.org/EIPS/eip-7607
 
+## Block building
+
+The block proposer verifies each candidate transaction with the ante handler
+and selects the candidates by their gas limits, as the default proposal
+handler of the Cosmos SDK does. When a candidate does not fit in the block or
+fails the ante handler, the proposer goes on with the later candidates.
+
+### Transaction selection
+
+In `PrepareProposal`, the proposer runs the candidate transactions in order on
+a copy of the state. The copy starts with the base fee of the new block. Each
+candidate runs on the state after the earlier selected candidates. The
+proposer drops the copy at the end.
+
+The proposer leaves out a candidate in these cases:
+
+- The candidate does not decode, or it does not hold exactly one valid
+  `MsgEthereumTx`.
+- The gas limit of the candidate does not fit in the block gas limit less the
+  gas limits of the selected candidates.
+- The candidate fails the ante handler on the state after the earlier selected
+  candidates. An example is a fee cap below the base fee of the new block.
+
+The proposer goes on with the next candidate in each case. The gas limits of
+the selected transactions sum to at most the block gas limit. A selected
+transaction whose message fails stays in the block.
+
+The selection stops after 1 second and keeps the transactions that it selected
+up to then. The other candidates stay in the mempool for a later block.
+
+The selection is local to the proposer. `ProcessProposal` and `FinalizeBlock`
+do not run it, so the validity of a block does not depend on it.
+
 ## EVM JSON-RPC API reference
 
 The `mezod` node exposes the following JSON-RPC API. The reference is split into specific namespaces.

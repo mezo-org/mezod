@@ -692,10 +692,22 @@ func (app *Mezo) setABCIExtensions(
 	)
 	voteExtensionHandler.SetHandlers(app.BaseApp)
 
+	// The transaction selector runs the ante handler, so setAnteHandler must
+	// run before setABCIExtensions.
+	txSelector := appabci.NewTxSelector(
+		app.Logger(),
+		app.GetTxConfig().TxDecoder(),
+		app.AnteHandler(),
+		app.EvmKeeper,
+		app.FeeMarketKeeper,
+		time.Now,
+	)
+
 	// Create and attach the app-level composite proposal handler for
 	// PrepareProposal and ProcessProposal ABCI requests.
 	proposalHandler := appabci.NewProposalHandler(
 		app.Logger(),
+		txSelector,
 		bridgeProposalHandler,
 		connectProposalHandler,
 	)
