@@ -34,6 +34,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/params"
 	"github.com/holiman/uint256"
 )
 
@@ -110,21 +111,18 @@ func (avd EthAccountVerificationDecorator) AnteHandle(
 // EthGasConsumeDecorator validates enough intrinsic gas for the transaction and
 // gas consumption.
 type EthGasConsumeDecorator struct {
-	bankKeeper   anteutils.BankKeeper
-	evmKeeper    EVMKeeper
-	maxGasWanted uint64
+	bankKeeper anteutils.BankKeeper
+	evmKeeper  EVMKeeper
 }
 
 // NewEthGasConsumeDecorator creates a new EthGasConsumeDecorator
 func NewEthGasConsumeDecorator(
 	bankKeeper anteutils.BankKeeper,
 	evmKeeper EVMKeeper,
-	maxGasWanted uint64,
 ) EthGasConsumeDecorator {
 	return EthGasConsumeDecorator{
 		bankKeeper,
 		evmKeeper,
-		maxGasWanted,
 	}
 }
 
@@ -187,13 +185,15 @@ func (egcd EthGasConsumeDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simula
 			return ctx, errorsmod.Wrap(err, "failed to unpack tx data")
 		}
 
-		if ctx.IsCheckTx() && egcd.maxGasWanted != 0 {
-			// We can't trust the tx gas limit, because we'll refund the unused gas.
-			if txData.GetGas() > egcd.maxGasWanted {
-				gasWanted += egcd.maxGasWanted
-			} else {
-				gasWanted += txData.GetGas()
-			}
+		if ctx.IsCheckTx() {
+			// CometBFT stops the list of proposal candidates when the sum of
+			// their gas wanted reaches the block gas limit. With the lowest gas
+			// that a transaction can use as the gas wanted, the list holds more
+			// candidates than a block can take. The proposer can then go on with
+			// later candidates when one does not fit or fails the ante handler.
+			// GasWantedDecorator checks the gas limit against the block gas
+			// limit.
+			gasWanted += min(txData.GetGas(), params.TxGas)
 		} else {
 			gasWanted += txData.GetGas()
 		}

@@ -9,7 +9,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	ethante "github.com/mezo-org/mezod/app/ante/evm"
-	"github.com/mezo-org/mezod/server/config"
 	"github.com/mezo-org/mezod/testutil"
 	testutiltx "github.com/mezo-org/mezod/testutil/tx"
 	"github.com/mezo-org/mezod/types"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/core/tracing"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/params"
 	"github.com/holiman/uint256"
 )
 
@@ -206,7 +206,7 @@ func (suite *AnteTestSuite) TestEthNonceVerificationDecorator() {
 
 func (suite *AnteTestSuite) TestEthGasConsumeDecorator() {
 	chainID := suite.app.EvmKeeper.ChainID()
-	dec := ethante.NewEthGasConsumeDecorator(suite.app.BankKeeper, suite.app.EvmKeeper, config.DefaultMaxTxGasWanted)
+	dec := ethante.NewEthGasConsumeDecorator(suite.app.BankKeeper, suite.app.EvmKeeper)
 
 	addr := testutiltx.GenerateAddress()
 
@@ -358,7 +358,7 @@ func (suite *AnteTestSuite) TestEthGasConsumeDecorator() {
 		{
 			"success - legacy tx",
 			tx2,
-			tx2GasLimit, // it's capped
+			params.TxGas, // capped in CheckTx
 			func(ctx sdk.Context) sdk.Context {
 				vmdb.AddBalance(addr, uint256.NewInt(1e16), tracing.BalanceChangeUnspecified)
 				return ctx.WithBlockGasMeter(storetypes.NewGasMeter(1e19))
@@ -370,7 +370,7 @@ func (suite *AnteTestSuite) TestEthGasConsumeDecorator() {
 		{
 			"success - dynamic fee tx",
 			dynamicFeeTx,
-			tx2GasLimit, // it's capped
+			params.TxGas, // capped in CheckTx
 			func(ctx sdk.Context) sdk.Context {
 				vmdb.AddBalance(addr, uint256.NewInt(1e16), tracing.BalanceChangeUnspecified)
 				return ctx.WithBlockGasMeter(storetypes.NewGasMeter(1e19))
@@ -419,6 +419,76 @@ func (suite *AnteTestSuite) TestEthGasConsumeDecorator() {
 
 			// check state after the test case
 			tc.postCheck(ctx)
+		})
+	}
+}
+
+func (suite *AnteTestSuite) TestEthGasConsumeDecoratorGasWanted() {
+	chainID := suite.app.EvmKeeper.ChainID()
+	dec := ethante.NewEthGasConsumeDecorator(suite.app.BankKeeper, suite.app.EvmKeeper)
+
+	addr := testutiltx.GenerateAddress()
+	recipient := testutiltx.GenerateAddress()
+
+	ethCfg := suite.app.EvmKeeper.GetParams(suite.ctx).
+		ChainConfig.EthereumConfig(chainID)
+	baseFee := suite.app.EvmKeeper.GetBaseFee(suite.ctx, ethCfg)
+	gasPrice := new(big.Int).Add(baseFee, evmtypes.DefaultPriorityReduction.BigInt())
+
+	testCases := []struct {
+		name         string
+		isCheckTx    bool
+		txGasLimit   uint64
+		expGasWanted uint64
+	}{
+		{
+			"check tx reports the intrinsic gas of a transfer for a gas limit above it",
+			true,
+			1_000_000,
+			params.TxGas,
+		},
+		{
+			"check tx reports the gas limit when it equals the intrinsic gas of a transfer",
+			true,
+			params.TxGas,
+			params.TxGas,
+		},
+		{
+			"deliver tx reports the gas limit",
+			false,
+			1_000_000,
+			1_000_000,
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			tx := evmtypes.NewTx(&evmtypes.EvmTxArgs{
+				ChainID:  chainID,
+				Nonce:    1,
+				To:       &recipient,
+				Amount:   big.NewInt(10),
+				GasLimit: tc.txGasLimit,
+				GasPrice: gasPrice,
+			})
+			tx.From = addr.Hex()
+
+			cacheCtx, _ := suite.ctx.CacheContext()
+			vmdb := testutil.NewStateDB(cacheCtx, suite.app.EvmKeeper)
+			vmdb.AddBalance(addr, uint256.NewInt(1e16), tracing.BalanceChangeUnspecified)
+			suite.Require().NoError(vmdb.Commit())
+
+			ctx, err := dec.AnteHandle(
+				cacheCtx.
+					WithIsCheckTx(tc.isCheckTx).
+					WithGasMeter(storetypes.NewInfiniteGasMeter()).
+					WithBlockGasMeter(storetypes.NewGasMeter(1e19)),
+				tx,
+				false,
+				testutil.NextFn,
+			)
+			suite.Require().NoError(err)
+			suite.Require().Equal(tc.expGasWanted, ctx.GasMeter().Limit())
 		})
 	}
 }

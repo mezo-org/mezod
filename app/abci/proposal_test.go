@@ -557,6 +557,7 @@ func (s *ProposalHandlerTestSuite) TestPrepareProposal() {
 			s.handler = &ProposalHandler{
 				logger:      s.logger,
 				subHandlers: subHandlers,
+				txSelector:  passThroughTxSelector{},
 			}
 
 			res, err := s.handler.PrepareProposalHandler()(s.ctx, req)
@@ -610,6 +611,55 @@ func (s *ProposalHandlerTestSuite) TestPrepareProposal() {
 			)
 		})
 	}
+}
+
+func (s *ProposalHandlerTestSuite) TestPrepareProposalUsesSelectedTxs() {
+	req := &cmtabci.RequestPrepareProposal{
+		Height:     101,
+		Txs:        txsVector("tx1", "tx2", "tx3"),
+		MaxTxBytes: s.maxTxBytes,
+	}
+	selectedTxs := txsVector("tx3", "tx1")
+
+	selectedReq := *req
+	selectedReq.Txs = selectedTxs
+
+	subHandler := newMockProposalHandler()
+	subHandler.prepareProposalHandler.On(
+		"call",
+		mock.Anything,
+		&selectedReq,
+	).Return(
+		&cmtabci.ResponsePrepareProposal{
+			Txs: append([][]byte{[]byte("pseudoTx1")}, selectedTxs...),
+		},
+		nil,
+	)
+
+	s.handler = &ProposalHandler{
+		logger: s.logger,
+		subHandlers: map[VoteExtensionPart]IProposalHandler{
+			VoteExtensionPart(1): subHandler,
+		},
+		txSelector: fixedTxSelector{txs: selectedTxs},
+	}
+
+	res, err := s.handler.PrepareProposalHandler()(s.ctx, req)
+	s.Require().NoError(err)
+
+	subHandler.prepareProposalHandler.AssertCalled(s.T(), "call", s.ctx, &selectedReq)
+
+	expectedInjectedTx := types.InjectedTx{
+		Parts: map[uint32][]byte{1: []byte("pseudoTx1")},
+	}
+	expectedInjectedTxBytes, err := expectedInjectedTx.Marshal()
+	s.Require().NoError(err)
+
+	s.Require().Equal(
+		append([][]byte{expectedInjectedTxBytes}, selectedTxs...),
+		res.Txs,
+		"expected the pseudo-tx followed by the selected transactions",
+	)
 }
 
 func (s *ProposalHandlerTestSuite) TestProcessProposal() {
@@ -1204,6 +1254,20 @@ func txsVector(txs ...string) [][]byte {
 	}
 
 	return res
+}
+
+type passThroughTxSelector struct{}
+
+func (passThroughTxSelector) Select(_ sdk.Context, txs [][]byte) [][]byte {
+	return txs
+}
+
+type fixedTxSelector struct {
+	txs [][]byte
+}
+
+func (f fixedTxSelector) Select(sdk.Context, [][]byte) [][]byte {
+	return f.txs
 }
 
 type mockPrepareProposalHandler struct {

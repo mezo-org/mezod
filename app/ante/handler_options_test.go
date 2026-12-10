@@ -152,7 +152,6 @@ func (suite *AnteTestSuite) TestValidateHandlerOptions() {
 				FeeMarketKeeper:        suite.app.FeeMarketKeeper,
 				SignModeHandler:        encoding.MakeConfig(app.ModuleBasics).TxConfig.SignModeHandler(),
 				SigGasConsumer:         ante.SigVerificationGasConsumer,
-				MaxTxGasWanted:         40000000,
 				TxFeeChecker:           ethante.NewDynamicFeeChecker(suite.app.EvmKeeper),
 			},
 			true,

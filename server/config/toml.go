@@ -28,7 +28,7 @@ const DefaultConfigTemplate = `
 # Valid types are: json|struct|access_list|markdown
 tracer = "{{ .EVM.Tracer }}"
 
-# MaxTxGasWanted defines the gas wanted for each eth tx returned in ante handler in check tx mode.
+# MaxTxGasWanted is ignored. The gas wanted of an EVM transaction in CheckTx is fixed.
 max-tx-gas-wanted = {{ .EVM.MaxTxGasWanted }}
 
 ###############################################################################

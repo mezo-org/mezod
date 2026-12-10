@@ -30,11 +30,21 @@ type IProposalHandler interface {
 type ProposalHandler struct {
 	logger      log.Logger
 	subHandlers map[VoteExtensionPart]IProposalHandler
+	txSelector  ITxSelector
+}
+
+// ITxSelector is an interface representing the selector of the transactions
+// of a block proposal.
+type ITxSelector interface {
+	// Select returns the transactions of the proposal, picked from the
+	// candidate transactions that CometBFT gives to PrepareProposal.
+	Select(ctx sdk.Context, txs [][]byte) [][]byte
 }
 
 // NewProposalHandler creates a new ProposalHandler instance.
 func NewProposalHandler(
 	logger log.Logger,
+	txSelector ITxSelector,
 	bridgeSubHandler *bridgeabci.ProposalHandler,
 	connectSubHandler *connectproposals.ProposalHandler,
 ) *ProposalHandler {
@@ -46,6 +56,7 @@ func NewProposalHandler(
 	return &ProposalHandler{
 		logger:      logger,
 		subHandlers: subHandlers,
+		txSelector:  txSelector,
 	}
 }
 
@@ -57,16 +68,19 @@ func (ph *ProposalHandler) SetHandlers(baseApp *baseapp.BaseApp) {
 }
 
 // PrepareProposalHandler returns the handler for the PrepareProposal ABCI request.
-// It triggers the PrepareProposal sub-handlers that inject part-specific pseudo-txs
-// and aggregates all the injections into a single app-level pseudo-tx that
-// is put at the beginning of the proposal's transactions list. If any
-// sub-handler fails, its error is logged and the part it was responsible for
-// is not included in the final app-level pseudo-tx. This way, handlers can fail
-// independently of each other. A sub-handler can decide to not inject the
-// part-specific pseudo-tx and such an empty part is still included in the final
-// app-level pseudo-tx. This way, presence of the given part in the app-level
-// pseudo-tx indicates the success/failure of the corresponding sub-handler and
-// may be used for debugging purposes.
+// It first selects the proposal's transactions from the request's transactions
+// with the transaction selector. The rest of the handler works on the selected
+// transactions. It then triggers the PrepareProposal sub-handlers that inject
+// part-specific pseudo-txs and aggregates all the injections into a single
+// app-level pseudo-tx that is put at the beginning of the proposal's
+// transactions list. If any sub-handler fails, its error is logged and the
+// part it was responsible for is not included in the final app-level
+// pseudo-tx. This way, handlers can fail independently of each other. A
+// sub-handler can decide to not inject the part-specific pseudo-tx and such an
+// empty part is still included in the final app-level pseudo-tx. This way,
+// presence of the given part in the app-level pseudo-tx indicates the
+// success/failure of the corresponding sub-handler and may be used for
+// debugging purposes.
 //
 // Dev note: It is fine to return a nil response and an error from this
 // function in case of failure. Cosmos SDK will log the error and return the
@@ -80,8 +94,8 @@ func (ph *ProposalHandler) SetHandlers(baseApp *baseapp.BaseApp) {
 //  3. Injects a non-empty app-level pseudo-tx if at least one sub-handler
 //     returns a valid response.
 //  4. Returns an error if the app-level pseudo-tx cannot be marshaled.
-//  5. Returns the original proposal's transactions list if vote extensions
-//     are not enabled.
+//  5. Returns the selected transactions list if vote extensions are not
+//     enabled.
 //  6. Guarantees that the final transactions list size does not exceed the
 //     maximum allowed block size.
 func (ph *ProposalHandler) PrepareProposalHandler() sdk.PrepareProposalHandler {
@@ -92,6 +106,10 @@ func (ph *ProposalHandler) PrepareProposalHandler() sdk.PrepareProposalHandler {
 		// TODO: Consider running sub-handlers concurrently to speed up execution.
 		//
 		// TODO: Consider changing logging to debug level once this code matures.
+
+		selectedReq := *req
+		selectedReq.Txs = ph.txSelector.Select(ctx, req.Txs)
+		req = &selectedReq
 
 		if !isVoteExtensionsEnabled(ctx, req.Height) {
 			// Short-circuit if vote extensions are not enabled.
