@@ -427,6 +427,22 @@ and selects the candidates by their gas limits, as the default proposal
 handler of the Cosmos SDK does. When a candidate does not fit in the block or
 fails the ante handler, the proposer goes on with the later candidates.
 
+### Gas wanted in `CheckTx`
+
+CometBFT gives the proposer the mempool transactions in order, and stops the
+list at the first transaction whose gas wanted does not fit in the block gas
+limit. In `CheckTx`, the node reports a gas wanted of `min(gas limit, 21000)`
+for each EVM transaction. 21000 is the lowest gas that a transaction can use,
+so the list holds more candidates than a block can take. Outside `CheckTx`,
+the gas wanted is the gas limit of the transaction.
+
+`CheckTx` rejects a transaction whose gas limit is above the block gas limit.
+
+The node ignores the `evm.max-tx-gas-wanted` option of `app.toml` and the
+`--evm.max-tx-gas-wanted` flag. The node accepts them, so that a node whose
+configuration sets them can start, and it logs a warning when the value is
+not zero.
+
 ### Transaction selection
 
 In `PrepareProposal`, the proposer runs the candidate transactions in order on

@@ -51,7 +51,7 @@ const (
 	// DefaultFixRevertGasRefundHeight is the default height at which to overwrite gas refund
 	DefaultFixRevertGasRefundHeight = 0
 
-	// DefaultMaxTxGasWanted is the default gas wanted for each eth tx returned in ante handler in check tx mode
+	// DefaultMaxTxGasWanted is the default of the ignored max-tx-gas-wanted option.
 	DefaultMaxTxGasWanted = 0
 
 	// DefaultGasCap is the default cap on gas that can be used in eth_call/estimateGas
@@ -151,7 +151,8 @@ type EVMConfig struct {
 	// Tracer defines vm.Tracer type that the EVM will use if the node is run in
 	// trace mode. Default: 'json'.
 	Tracer string `mapstructure:"tracer"`
-	// MaxTxGasWanted defines the gas wanted for each eth tx returned in ante handler in check tx mode.
+	// MaxTxGasWanted is ignored. The node still parses it, so that a node
+	// whose configuration sets it can start.
 	MaxTxGasWanted uint64 `mapstructure:"max-tx-gas-wanted"`
 }
 

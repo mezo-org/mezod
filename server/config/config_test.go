@@ -50,3 +50,14 @@ func TestGetConfigReadsGetProofStorageKeysCap(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int32(7), cfg.JSONRPC.GetProofStorageKeysCap)
 }
+
+// TestGetConfigAcceptsMaxTxGasWanted keeps the start of a node that still sets
+// `max-tx-gas-wanted` in `app.toml`. The node ignores the value.
+func TestGetConfigAcceptsMaxTxGasWanted(t *testing.T) {
+	v := viper.New()
+	v.Set("evm.max-tx-gas-wanted", 40_000_000)
+
+	cfg, err := GetConfig(v)
+	require.NoError(t, err)
+	require.Equal(t, uint64(40_000_000), cfg.EVM.MaxTxGasWanted)
+}

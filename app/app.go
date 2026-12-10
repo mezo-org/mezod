@@ -541,9 +541,15 @@ func NewMezo(
 	app.SetPreBlocker(app.PreBlocker)
 	app.SetBeginBlocker(app.BeginBlocker)
 
-	maxGasWanted := cast.ToUint64(appOpts.Get(srvflags.EVMMaxTxGasWanted))
+	if maxGasWanted := cast.ToUint64(appOpts.Get(srvflags.EVMMaxTxGasWanted)); maxGasWanted != 0 {
+		logger.Warn(
+			"the node ignores the evm.max-tx-gas-wanted option; "+
+				"the gas wanted of an EVM transaction in CheckTx is fixed",
+			"value", maxGasWanted,
+		)
+	}
 
-	app.setAnteHandler(encodingConfig.TxConfig, maxGasWanted)
+	app.setAnteHandler(encodingConfig.TxConfig)
 	app.setPostHandler()
 	app.SetEndBlocker(app.EndBlocker)
 
@@ -579,7 +585,7 @@ func NewMezo(
 // Name returns the name of the App
 func (app *Mezo) Name() string { return app.BaseApp.Name() }
 
-func (app *Mezo) setAnteHandler(txConfig client.TxConfig, maxGasWanted uint64) {
+func (app *Mezo) setAnteHandler(txConfig client.TxConfig) {
 	options := ante.HandlerOptions{
 		Cdc:                    app.appCodec,
 		AccountKeeper:          app.AccountKeeper,
@@ -590,7 +596,6 @@ func (app *Mezo) setAnteHandler(txConfig client.TxConfig, maxGasWanted uint64) {
 		FeeMarketKeeper:        app.FeeMarketKeeper,
 		SignModeHandler:        txConfig.SignModeHandler(),
 		SigGasConsumer:         ante.SigVerificationGasConsumer,
-		MaxTxGasWanted:         maxGasWanted,
 		TxFeeChecker:           ethante.NewDynamicFeeChecker(app.EvmKeeper),
 	}
 
