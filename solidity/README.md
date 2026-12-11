@@ -32,3 +32,38 @@ features provided by the Mezod chain client.
 | mUSDe | 0x32BE1eAb30cCF66779CB67B92cD275F25870A925 | 0x07FcF6368d34D430aAFDc64435517842775fbF1B |
 | mUSDT | 0x629320719a6190bd145C277226fd45e7648F950A | 0x5d211217D8311E2dEe17aE3F06Ce473922D1a7a4 |
 | mxSolvBTC | 0x65C0E37Ca0422dA868800C137c8E62D50f0b2Fc4 | N/A |
+
+## mezoBTC
+
+`MezoBTC.sol` is a BTC-backed ERC-20. Only minters that the owner approves
+can mint it. The token does not depend on a specific minter, so the owner can
+replace the minters on a chain without a change to the token.
+`MezoBTCDeployer.sol` deploys the token at the same address on each chain
+through CREATE2.
+
+The token uses the minter and burner lists of `MEZO.sol`, with these
+additional controls:
+
+- **Minter delay.** The owner calls `proposeMinter`. After `MINTER_DELAY`
+  (5 days), the owner calls `activateMinter`. During the delay, the owner or
+  a pauser can call `cancelMinterProposal`. `removeMinter` has no delay, and
+  it also cancels a pending proposal for the same address.
+- **Mint cap.** Total supply cannot be more than `mintCap`. The cap is zero
+  after deployment.
+- **Pause.** A pauser or the owner can pause minting. Only the owner can
+  unpause. The pause has no effect on transfers and burns.
+- **Ownership.** The ownership transfer has two steps. `renounceOwnership`
+  always reverts.
+- **Burn.** A burner can burn only its own balance with `burn(amount)`. To
+  burn the tokens of a holder, a burner first pulls them with
+  `transferFrom`.
+
+After `deployToken`, the governance must:
+
+1. Accept the ownership.
+2. Set the mint cap.
+3. Set the burners and the pausers.
+4. Propose the minters, and activate them after the delay.
+
+Deploy with the `MezoBTCDeployer` and `MezoBTC` tags. The token is not
+deployed yet.
