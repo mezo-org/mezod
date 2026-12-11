@@ -62,7 +62,7 @@ data:
           insecure_skip_verify: false
         metrics_path: /metrics
         static_configs:
-          - targets: ['curation-monitoring.testnet.mezo.org']
+          - targets: ['preview.monitoring.curation.thesis.co']
 
   alert_rules.yml: |
     groups:
