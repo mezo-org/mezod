@@ -1,8 +1,11 @@
 package types_test
 
 import (
+	"bytes"
+	"math"
 	"math/big"
 
+	errortypes "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/ethereum/go-ethereum/common"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
 
@@ -348,6 +351,73 @@ func (suite *TxDataTestSuite) TestLegacyTxValidate() {
 		}
 
 		suite.Require().NoError(err, tc.name)
+	}
+}
+
+func (suite *TxDataTestSuite) TestLegacyTxValidateInvalidV() {
+	testCases := []struct {
+		name     string
+		v        []byte
+		errMatch string
+	}{
+		{
+			"V of 1 MB",
+			bytes.Repeat([]byte{0xff}, 1_000_000),
+			"V out of bound",
+		},
+		{
+			"V of 65 bits",
+			new(big.Int).Lsh(big.NewInt(1), 64).Bytes(),
+			"V out of bound",
+		},
+		{
+			"V of 64 bits with a wrong chain ID",
+			new(big.Int).SetUint64(math.MaxUint64).Bytes(),
+			"got 9223372036854775790",
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			tx := types.LegacyTx{
+				GasPrice: &suite.sdkInt,
+				Amount:   &suite.sdkInt,
+				To:       suite.hexAddr,
+				V:        tc.v,
+			}
+
+			err := tx.Validate()
+
+			suite.Require().ErrorIs(err, errortypes.ErrInvalidChainID)
+			suite.Require().ErrorContains(err, tc.errMatch)
+			suite.Require().Less(len(err.Error()), 200)
+		})
+	}
+}
+
+func (suite *TxDataTestSuite) TestLegacyTxValidateValidV() {
+	// V = 31612 * 2 + 35
+	v := big.NewInt(63259).Bytes()
+
+	testCases := []struct {
+		name string
+		v    []byte
+	}{
+		{"V of a Mezo mainnet tx", v},
+		{"same V with leading zero bytes", append(make([]byte, 16), v...)},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			tx := types.LegacyTx{
+				GasPrice: &suite.sdkInt,
+				Amount:   &suite.sdkInt,
+				To:       suite.hexAddr,
+				V:        tc.v,
+			}
+
+			suite.Require().NoError(tx.Validate())
+		})
 	}
 }
 
