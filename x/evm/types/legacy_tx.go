@@ -210,6 +210,16 @@ func (tx LegacyTx) Validate() error {
 		}
 	}
 
+	// The chain ID is derived from V, and V is never wider than 64 bits on
+	// a valid Mezo tx. Reject a wider V here, before the chain ID error
+	// below formats a number of any size.
+	if v, _, _ := tx.GetRawSignatureValues(); v != nil && v.BitLen() > 64 {
+		return errorsmod.Wrap(
+			errortypes.ErrInvalidChainID,
+			"chain ID must be 31611 or 31612 on Mezo, V out of bound",
+		)
+	}
+
 	chainID := tx.GetChainID()
 
 	if chainID == nil {
