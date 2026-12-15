@@ -1,5 +1,3 @@
-tag: v13.0.4
-
 labels:
   app: mezo
   type: rpc-node
