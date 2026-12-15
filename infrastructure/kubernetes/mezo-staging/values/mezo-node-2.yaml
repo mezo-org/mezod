@@ -1,3 +1,5 @@
+tag: v13.0.4
+
 env:
   NETWORK: testnet
   MEZOD_CHAIN_ID: mezo_31611-1
