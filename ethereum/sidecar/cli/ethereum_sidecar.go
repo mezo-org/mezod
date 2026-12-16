@@ -90,7 +90,7 @@ func runEthereumSidecar(cmd *cobra.Command, _ []string) error {
 	// Extract private key from keyring if key name is provided
 	var privateKey *ecdsa.PrivateKey
 	if keyName != "" {
-		privateKey, err = clientkeys.ExtractPrivateKey(cmd, keyName)
+		privateKey, err = clientkeys.ExtractPrivateKey(clientCtx, keyName)
 		if err != nil {
 			return fmt.Errorf("failed to extract private key: %w", err)
 		}

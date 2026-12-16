@@ -16,8 +16,9 @@
 package keys
 
 import (
-	"bufio"
 	"crypto/ecdsa"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -25,12 +26,10 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/cosmos/cosmos-sdk/client"
-	"github.com/cosmos/cosmos-sdk/client/input"
 	"github.com/cosmos/cosmos-sdk/client/keys"
 	"github.com/cosmos/cosmos-sdk/crypto"
 	cryptokeyring "github.com/cosmos/cosmos-sdk/crypto/keyring"
 	"github.com/mezo-org/mezod/crypto/ethsecp256k1"
-	"github.com/spf13/cobra"
 )
 
 // available output formats.
@@ -80,20 +79,17 @@ func printTextRecords(w io.Writer, kos []keys.KeyOutput) error {
 	return nil
 }
 
-func ExtractPrivateKey(cmd *cobra.Command, keyName string) (*ecdsa.PrivateKey, error) {
-	clientCtx, err := client.GetClientTxContext(cmd)
-	if err != nil {
-		return nil, fmt.Errorf("unable to get client transaction context: %v", err)
+// ExtractPrivateKey returns the private key of keyName from the keyring of
+// clientCtx. A file keyring reads its passphrase from clientCtx.Input.
+func ExtractPrivateKey(clientCtx client.Context, keyName string) (*ecdsa.PrivateKey, error) {
+	// The armor stays in memory, so a random passphrase is enough. Do not
+	// read it from the input, because the file keyring reads its own
+	// passphrase from there.
+	passphraseBytes := make([]byte, 32)
+	if _, err := rand.Read(passphraseBytes); err != nil {
+		return nil, fmt.Errorf("failed to generate armor passphrase: %v", err)
 	}
-
-	decryptPassword := ""
-	inBuf := bufio.NewReader(cmd.InOrStdin())
-	if clientCtx.Keyring.Backend() == cryptokeyring.BackendFile {
-		decryptPassword, err = input.GetPassword("Exporting private key. \nEnter key password:", inBuf)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get password: %v", err)
-		}
-	}
+	decryptPassword := hex.EncodeToString(passphraseBytes)
 
 	armor, err := clientCtx.Keyring.ExportPrivKeyArmor(keyName, decryptPassword)
 	if err != nil {

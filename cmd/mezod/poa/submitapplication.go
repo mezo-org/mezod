@@ -86,7 +86,7 @@ func runSubmitApplication(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	privateKey, err := clientkeys.ExtractPrivateKey(cmd, args[0])
+	privateKey, err := clientkeys.ExtractPrivateKey(clientCtx, args[0])
 	if err != nil {
 		return err
 	}
