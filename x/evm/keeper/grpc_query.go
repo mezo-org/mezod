@@ -834,6 +834,11 @@ func (k *Keeper) traceTx(
 	defer cancel()
 
 	go func() {
+		// muxTracer calls Stop on each child tracer without a nil check, so
+		// a child such as keccak256PreimageTracer still panics here. Recover
+		// so the panic does not crash the whole process.
+		defer func() { _ = recover() }()
+
 		<-deadlineCtx.Done()
 		// Guard against tracers that leave Stop unset (e.g. the native
 		// keccak256PreimageTracer). Calling a nil Stop here panics on this

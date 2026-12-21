@@ -1249,6 +1249,21 @@ func (suite *KeeperTestSuite) TestTraceTxNativeTracers() {
 	})
 	suite.Require().NoError(err)
 	suite.Require().NotNil(keccakTrace)
+
+	// muxTracer accepts native children while custom JavaScript tracers are
+	// disabled. Its Stop calls Stop on each child without a nil check, so
+	// with a zero timeout the keccak256PreimageTracer child panics in the
+	// timeout goroutine. That panic must not crash the process.
+	muxTrace, err := suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+		Msg: txMsg,
+		TraceConfig: &types.TraceConfig{
+			Tracer:           "muxTracer",
+			TracerJsonConfig: `{"keccak256PreimageTracer":{}}`,
+			Timeout:          "0s",
+		},
+	})
+	suite.Require().NoError(err)
+	suite.Require().Contains(string(muxTrace.Data), `{"keccak256PreimageTracer":{"0x`)
 }
 
 // TestTraceJSTracersDisabled checks that trace queries reject a custom
