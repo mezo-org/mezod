@@ -95,6 +95,27 @@ contract SimpleToken {
     }
 }
 
+/// @notice Test token for nested bridge-outs in eth_call. Never deployed.
+contract RecursiveBridgeToken {
+    IAssetsBridge private constant BRIDGE =
+        IAssetsBridge(0x7B7C000000000000000000000000000000000012);
+
+    /// @notice Returns the outflow used by the nested bridge-outs.
+    function start() external returns (uint256) {
+        (uint256 capacityBefore, ) = BRIDGE.getOutflowCapacity(address(this));
+        this.burnFrom(address(this), 1);
+        (uint256 capacityAfter, ) = BRIDGE.getOutflowCapacity(address(this));
+
+        return capacityBefore - capacityAfter;
+    }
+
+    /// @dev Ignores a failed bridge-out, so the call returns.
+    function burnFrom(address, uint256 amount) external {
+        bytes memory recipient = abi.encodePacked(address(0xdead));
+        try BRIDGE.bridgeOut(address(this), amount, 0, recipient) {} catch {}
+    }
+}
+
 /// @title BridgeOutDelegate
 /// @notice Handles various bridgeOut scenarios for Mezo native asset bridge.
 contract BridgeOutDelegate {

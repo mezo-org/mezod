@@ -770,6 +770,8 @@ functions.
           slots to override. Merges with existing storage. Cannot be combined
           with `state`.
 - **Returns**: `String` - The return value of the executed contract.
+- **Limits**: In `eth_call`, `eth_estimateGas` and `eth_simulateV1`, contract
+  calls made by precompiles nest at most 3 levels deep. A deeper call fails.
 
 ```bash
 curl -X POST --data '{"jsonrpc":"2.0","method":"eth_call","params":[{see above}],"id":1}' -H "Content-Type: application/json" https://rpc.test.mezo.org
