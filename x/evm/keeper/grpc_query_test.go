@@ -1249,6 +1249,21 @@ func (suite *KeeperTestSuite) TestTraceTxNativeTracers() {
 	})
 	suite.Require().NoError(err)
 	suite.Require().NotNil(keccakTrace)
+
+	// muxTracer accepts native children while custom JavaScript tracers are
+	// disabled. Its Stop calls Stop on each child without a nil check, so
+	// with a zero timeout the keccak256PreimageTracer child panics in the
+	// timeout goroutine. That panic must not crash the process.
+	muxTrace, err := suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+		Msg: txMsg,
+		TraceConfig: &types.TraceConfig{
+			Tracer:           "muxTracer",
+			TracerJsonConfig: `{"keccak256PreimageTracer":{}}`,
+			Timeout:          "0s",
+		},
+	})
+	suite.Require().NoError(err)
+	suite.Require().Contains(string(muxTrace.Data), `{"keccak256PreimageTracer":{"0x`)
 }
 
 // TestTraceJSTracersDisabled checks that trace queries reject a custom
@@ -1291,6 +1306,31 @@ func (suite *KeeperTestSuite) TestTraceJSTracersDisabled() {
 	})
 	suite.Require().Equal(codes.InvalidArgument, status.Code(err))
 	suite.Require().ErrorContains(err, "custom JavaScript tracers are disabled")
+
+	// muxTracer builds a child tracer for each key of its config, so a
+	// JavaScript child must be rejected the same way.
+	for _, muxConfig := range []string{
+		// The endless loop as a direct child.
+		`{"function(){for(;;){}}()":{}}`,
+		// The endless loop in an inner muxTracer.
+		`{"callTracer":{},"muxTracer":{"function(){for(;;){}}()":{}}}`,
+		// An inner muxTracer with only native children.
+		`{"muxTracer":{"callTracer":{}}}`,
+		// A built-in JavaScript tracer.
+		`{"callTracerLegacy":{}}`,
+		// A config the check cannot read as children.
+		`[]`,
+	} {
+		_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+			Msg: txMsg,
+			TraceConfig: &types.TraceConfig{
+				Tracer:           "muxTracer",
+				TracerJsonConfig: muxConfig,
+			},
+		})
+		suite.Require().Equal(codes.InvalidArgument, status.Code(err))
+		suite.Require().ErrorContains(err, "custom JavaScript tracers are disabled")
+	}
 }
 
 // TestTraceJSTracersEnabled checks that the operator opt-in actually lets a

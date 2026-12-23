@@ -803,7 +803,7 @@ func (k *Keeper) traceTx(
 		// caller-supplied code during construction, before the timeout below is
 		// in place, and cannot be interrupted once it starts. Accept it only
 		// when the operator opted in.
-		if !k.enableJSTracers && tracers.DefaultDirectory.IsJS(traceConfig.Tracer) {
+		if !k.enableJSTracers && usesJSTracer(traceConfig.Tracer, tracerJSONConfig) {
 			return nil, 0, status.Error(
 				codes.InvalidArgument,
 				"custom JavaScript tracers are disabled, only native tracers are accepted",
@@ -834,6 +834,11 @@ func (k *Keeper) traceTx(
 	defer cancel()
 
 	go func() {
+		// muxTracer calls Stop on each child tracer without a nil check, so
+		// a child such as keccak256PreimageTracer still panics here. Recover
+		// so the panic does not crash the whole process.
+		defer func() { _ = recover() }()
+
 		<-deadlineCtx.Done()
 		// Guard against tracers that leave Stop unset (e.g. the native
 		// keccak256PreimageTracer). Calling a nil Stop here panics on this
@@ -860,6 +865,32 @@ func (k *Keeper) traceTx(
 	}
 
 	return &result, txConfig.LogIndex + uint(len(res.Logs)), nil
+}
+
+// usesJSTracer reports whether the tracer runs custom JavaScript. The native
+// muxTracer builds a child tracer for each key of its config, and an unknown
+// key is evaluated as JavaScript, so its children are checked as well. A
+// muxTracer inside another muxTracer is not supported and is reported too.
+func usesJSTracer(name string, cfg json.RawMessage) bool {
+	if tracers.DefaultDirectory.IsJS(name) {
+		return true
+	}
+	if name != "muxTracer" || len(cfg) == 0 {
+		return false
+	}
+
+	var children map[string]json.RawMessage
+	if err := json.Unmarshal(cfg, &children); err != nil {
+		// Fail closed on a config the check cannot read.
+		return true
+	}
+	for childName := range children {
+		if childName == "muxTracer" || tracers.DefaultDirectory.IsJS(childName) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // SimulateV1 implements the eth_simulateV1 gRPC backend.
