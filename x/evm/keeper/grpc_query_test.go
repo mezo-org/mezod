@@ -1314,6 +1314,8 @@ func (suite *KeeperTestSuite) TestTraceJSTracersDisabled() {
 		`{"function(){for(;;){}}()":{}}`,
 		// The endless loop in an inner muxTracer.
 		`{"callTracer":{},"muxTracer":{"function(){for(;;){}}()":{}}}`,
+		// An inner muxTracer with only native children.
+		`{"muxTracer":{"callTracer":{}}}`,
 		// A built-in JavaScript tracer.
 		`{"callTracerLegacy":{}}`,
 		// A config the check cannot read as children.

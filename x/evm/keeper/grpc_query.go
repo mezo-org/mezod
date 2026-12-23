@@ -869,7 +869,8 @@ func (k *Keeper) traceTx(
 
 // usesJSTracer reports whether the tracer runs custom JavaScript. The native
 // muxTracer builds a child tracer for each key of its config, and an unknown
-// key is evaluated as JavaScript, so its children are checked as well.
+// key is evaluated as JavaScript, so its children are checked as well. A
+// muxTracer inside another muxTracer is not supported and is reported too.
 func usesJSTracer(name string, cfg json.RawMessage) bool {
 	if tracers.DefaultDirectory.IsJS(name) {
 		return true
@@ -883,8 +884,8 @@ func usesJSTracer(name string, cfg json.RawMessage) bool {
 		// Fail closed on a config the check cannot read.
 		return true
 	}
-	for childName, childCfg := range children {
-		if usesJSTracer(childName, childCfg) {
+	for childName := range children {
+		if childName == "muxTracer" || tracers.DefaultDirectory.IsJS(childName) {
 			return true
 		}
 	}
