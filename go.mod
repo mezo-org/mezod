@@ -287,6 +287,7 @@ require (
 )
 
 replace (
+	cosmossdk.io/math => github.com/mezo-org/cosmos-sdk/math v1.4.0-mezo
 	cosmossdk.io/store => github.com/mezo-org/cosmos-sdk/store v1.1.1-mezo
 
 	// use cosmos fork of keyring
