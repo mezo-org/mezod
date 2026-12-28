@@ -1617,8 +1617,8 @@ github.com/mattn/go-tty v0.0.0-20180907095812-13ff1204f104/go.mod h1:XPvLUNfbS4f
 github.com/matttproud/golang_protobuf_extensions v1.0.1/go.mod h1:D8He9yQNgCq6Z5Ld7szi9bcBfOoFv/3dc6xSMkL2PC0=
 github.com/matttproud/golang_protobuf_extensions v1.0.4/go.mod h1:BSXmuO+STAnVfrANrmjBb36TMTDstsz7MSK+HVaYKv4=
 github.com/mediocregopher/radix/v3 v3.8.1/go.mod h1:8FL3F6UQRXHXIBSPUs5h0RybMF8i4n7wVopoX3x7Bv8=
-github.com/mezo-org/cosmos-sdk/math v0.0.0-20261228135609-5ed49126639b h1:Q368qufkQhKf4mKCcC/lbLfc7y03VGsIvmuiKoz/vOQ=
-github.com/mezo-org/cosmos-sdk/math v0.0.0-20261228135609-5ed49126639b/go.mod h1:O5PkD4apz2jZs4zqFdTr16e1dcaQCc5z6lkEnrrppuk=
+github.com/mezo-org/cosmos-sdk/math v1.4.0-mezo h1:ZH0sNjmF1ZFZVCanQrjdqj0PLelDOR8HwR8bSS2TLQo=
+github.com/mezo-org/cosmos-sdk/math v1.4.0-mezo/go.mod h1:O5PkD4apz2jZs4zqFdTr16e1dcaQCc5z6lkEnrrppuk=
 github.com/mezo-org/cosmos-sdk/store v1.1.1-mezo h1:1UptFWudKEtlp8yrZ90QrXpK7X4YWyZVuOlzyu9i3KY=
 github.com/mezo-org/cosmos-sdk/store v1.1.1-mezo/go.mod h1:8DwVTz83/2PSI366FERGbWSH7hL6sB7HbYp8bqksNwM=
 github.com/mezo-org/go-ethereum v1.16.9-mezo2 h1:gUkXEr7SbwNRD2Szm7RiSm2edQNKQ1eBHiCXjkQol+E=
