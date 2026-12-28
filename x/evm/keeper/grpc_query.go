@@ -308,6 +308,8 @@ func (k Keeper) EthCall(c context.Context, req *types.EthCallRequest) (*types.Ms
 	}
 	defer cancelCallCtx()
 
+	ctx = WithQueryCallLimits(callCtx, ctx)
+
 	// One watcher goroutine per EthCall. OnEVMConstructed publishes the
 	// per-call *vm.EVM into liveEVM before execution starts, so request
 	// cancellation can interrupt the running EVM call.
@@ -455,6 +457,8 @@ func (k Keeper) EstimateGasInternal(c context.Context, req *types.EthCallRequest
 		callCtx, cancelCallCtx = context.WithCancel(c)
 	}
 	defer cancelCallCtx()
+
+	ctx = WithQueryCallLimits(callCtx, ctx)
 
 	var liveEVM atomic.Pointer[vm.EVM]
 	go func() {
@@ -939,6 +943,8 @@ func (k Keeper) SimulateV1(c context.Context, req *types.SimulateV1Request) (*ty
 		c, cancel = context.WithTimeout(c, timeout)
 		defer cancel()
 	}
+
+	ctx = WithQueryCallLimits(c, ctx)
 
 	// Clamp the caller-supplied gas cap to the server-side limit so a query
 	// cannot request an unbounded gas budget (newSimGasBudget treats 0 as

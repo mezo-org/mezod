@@ -1,6 +1,8 @@
 package keeper
 
 import (
+	"context"
+	"errors"
 	"math/big"
 
 	errorsmod "cosmossdk.io/errors"
@@ -13,6 +15,29 @@ import (
 	"github.com/mezo-org/mezod/x/evm/types"
 )
 
+// maxQueryCallDepth is the maximum depth of ExecuteContractCall in a query. Only
+// contract calls made by precompiles count, calls between contracts do not. Three
+// levels are enough for normal interactions with precompiles, which use one. The
+// limit does not apply to block execution.
+const maxQueryCallDepth = 3
+
+var errQueryCallDepth = errors.New("nested EVM call depth exceeded")
+
+type queryCallLimitsKey struct{}
+
+// queryCallLimits holds the request context of a query and its current
+// ExecuteContractCall depth.
+type queryCallLimits struct {
+	ctx   context.Context
+	depth int
+}
+
+// WithQueryCallLimits sets the limits for the ExecuteContractCall runs of a
+// query. A new run fails when c is done or when the runs nest too deep.
+func WithQueryCallLimits(c context.Context, ctx sdk.Context) sdk.Context {
+	return ctx.WithValue(queryCallLimitsKey{}, queryCallLimits{ctx: c})
+}
+
 // ExecuteContractCall executes an EVM contract call. Under the hood, it creates
 // an EVM message based on the provided data and applies it to trigger a state
 // transition for the given EVM contract. This call does not create a fully-fledged
@@ -21,6 +46,18 @@ func (k *Keeper) ExecuteContractCall(
 	ctx sdk.Context,
 	call types.ContractCall,
 ) (*types.MsgEthereumTxResponse, []statedb.StateChange, error) {
+	// Only queries use WithQueryCallLimits, block execution never does.
+	if query, ok := ctx.Value(queryCallLimitsKey{}).(queryCallLimits); ok {
+		if err := query.ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		if query.depth >= maxQueryCallDepth {
+			return nil, nil, errQueryCallDepth
+		}
+		query.depth++
+		ctx = ctx.WithValue(queryCallLimitsKey{}, query)
+	}
+
 	nonce, err := k.accountKeeper.GetSequence(ctx, call.From().Bytes())
 	if err != nil {
 		return nil, nil, errorsmod.Wrap(err, "failed to get account nonce")
