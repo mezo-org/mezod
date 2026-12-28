@@ -145,4 +145,49 @@ describe("AssetsBridgeIndirectBridgeOut", function () {
       );
     });
   });
+
+  describe("nested bridge-outs in eth_call", function () {
+    const sourceTokenAddress = "0x4a8f8d8e4d2b7c6a9f3e1d5c0b2a7e6f1c9d4b8a";
+    let tokenAddress: string;
+
+    before(async function () {
+      await fixture();
+      tokenAddress = await simpleToken.getAddress();
+      const bridge = assetsBridge.connect(poolOwner);
+
+      let tx = await bridge.createERC20TokenMapping(sourceTokenAddress, tokenAddress);
+      await tx.wait();
+
+      tx = await bridge.setOutflowLimit(tokenAddress, ethers.MaxUint256);
+      await tx.wait();
+
+      tx = await bridge.setMinBridgeOutAmount(tokenAddress, 1);
+      await tx.wait();
+    });
+
+    after(async function () {
+      const tx = await assetsBridge
+        .connect(poolOwner)
+        .deleteERC20TokenMapping(sourceTokenAddress);
+      await tx.wait();
+    });
+
+    it("should respect the depth limit", async function () {
+      const { abi, deployedBytecode } = await hre.artifacts.readArtifact(
+        "RecursiveBridgeToken"
+      );
+      const token = new ethers.Interface(abi);
+
+      const result = await ethers.provider.send("eth_call", [
+        { to: tokenAddress, data: token.encodeFunctionData("start") },
+        "latest",
+        { [tokenAddress]: { code: deployedBytecode } },
+      ]);
+
+      // Each bridge-out has an amount of 1, so the outflow is their count.
+      // The count must match maxQueryCallDepth in x/evm/keeper/call.go.
+      const [outflow] = token.decodeFunctionResult("start", result);
+      expect(outflow).to.equal(3n);
+    });
+  });
 });
