@@ -1373,6 +1373,24 @@ func (suite *KeeperTestSuite) TestTraceJSTracersEnabled() {
 	})
 	suite.Require().NoError(err)
 	suite.Require().Contains(string(trace.Data), "SSTORE")
+
+	// The tracer gets a copy of the code, so the stored code stays the same.
+	storedCode := func() []byte {
+		ctx := suite.app.NewUncachedContext(false, suite.ctx.BlockHeader())
+		account := suite.app.EvmKeeper.GetAccount(ctx, contractAddr)
+		return suite.app.EvmKeeper.GetCode(ctx, common.BytesToHash(account.CodeHash))
+	}
+	codeBefore := bytes.Clone(storedCode())
+
+	codeWriter := "{fault: function() {}, step: function(log, db) { db.getCode(log.contract.getAddress())[0] = 0; }, result: function() { return {}; }}"
+
+	_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+		Msg:         txMsg,
+		TraceConfig: &types.TraceConfig{Tracer: codeWriter},
+	})
+	suite.Require().NoError(err)
+	suite.Require().NotEmpty(codeBefore)
+	suite.Require().Equal(codeBefore, storedCode())
 }
 
 // TestTraceTimeoutCappedAtEthCallTimeout checks that a caller-supplied trace
