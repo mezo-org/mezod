@@ -1,10 +1,12 @@
 package keeper_test
 
 import (
+	"context"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core"
+	"github.com/mezo-org/mezod/x/evm/keeper"
 	evmtypes "github.com/mezo-org/mezod/x/evm/types"
 )
 
@@ -70,6 +72,15 @@ func (suite *KeeperTestSuite) TestExecuteContractCallReturnsStateChanges() {
 		}
 	}
 	suite.Require().True(foundContractChange)
+}
+
+func (suite *KeeperTestSuite) TestExecuteContractCallFailsWhenQueryIsDone() {
+	c, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	ctx := keeper.WithQueryCallLimits(c, suite.ctx)
+	_, _, err := suite.app.EvmKeeper.ExecuteContractCall(ctx, &testCall{from: suite.address})
+	suite.Require().ErrorIs(err, context.Canceled)
 }
 
 func (suite *KeeperTestSuite) TestExecuteContractCallFailsWithVeryLowGasLimit() {
