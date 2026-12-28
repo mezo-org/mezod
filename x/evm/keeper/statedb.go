@@ -16,6 +16,7 @@
 package keeper
 
 import (
+	"bytes"
 	"fmt"
 	"math/big"
 
@@ -88,9 +89,10 @@ func stateValue(store prefix.Store, key common.Hash) common.Hash {
 }
 
 // GetCode loads contract code from database, implements `statedb.Keeper` interface.
+// It returns a copy, so the caller can change it without changing the store.
 func (k *Keeper) GetCode(ctx sdk.Context, codeHash common.Hash) []byte {
 	store := prefix.NewStore(ctx.KVStore(k.storeKey), types.KeyPrefixCode)
-	return store.Get(codeHash.Bytes())
+	return bytes.Clone(store.Get(codeHash.Bytes()))
 }
 
 // ForEachStorage iterate contract storage, callback return false to break early

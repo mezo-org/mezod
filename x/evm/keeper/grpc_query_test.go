@@ -1240,15 +1240,39 @@ func (suite *KeeperTestSuite) TestTraceTxNativeTracers() {
 	// with a zero timeout, the deadline is already expired, so the trace
 	// timeout goroutine fires immediately; without a nil guard it would call
 	// the nil Stop and crash the process on an unrecoverable goroutine panic.
-	keccakTrace, err := suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+	_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
 		Msg: txMsg,
 		TraceConfig: &types.TraceConfig{
 			Tracer:  "keccak256PreimageTracer",
 			Timeout: "0s",
 		},
 	})
+	suite.Require().ErrorContains(err, "execution timeout")
+
+	// muxTracer accepts native children while custom JavaScript tracers are
+	// disabled.
+	muxTrace, err := suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+		Msg: txMsg,
+		TraceConfig: &types.TraceConfig{
+			Tracer:           "muxTracer",
+			TracerJsonConfig: `{"keccak256PreimageTracer":{}}`,
+		},
+	})
 	suite.Require().NoError(err)
-	suite.Require().NotNil(keccakTrace)
+	suite.Require().Contains(string(muxTrace.Data), `{"keccak256PreimageTracer":{"0x`)
+
+	// The Stop of muxTracer calls Stop on each child without a nil check, so
+	// with a zero timeout the keccak256PreimageTracer child panics in the
+	// timeout goroutine. That panic must not crash the process.
+	_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+		Msg: txMsg,
+		TraceConfig: &types.TraceConfig{
+			Tracer:           "muxTracer",
+			TracerJsonConfig: `{"keccak256PreimageTracer":{}}`,
+			Timeout:          "0s",
+		},
+	})
+	suite.Require().ErrorContains(err, "execution timeout")
 }
 
 // TestTraceJSTracersDisabled checks that trace queries reject a custom
@@ -1283,14 +1307,39 @@ func (suite *KeeperTestSuite) TestTraceJSTracersDisabled() {
 		TraceConfig: endlessLoopTracer,
 	})
 	suite.Require().Equal(codes.InvalidArgument, status.Code(err))
-	suite.Require().ErrorContains(err, "custom JavaScript tracers are disabled")
+	suite.Require().ErrorContains(err, "unsupported tracer")
 
 	_, err = suite.queryClient.TraceBlock(suite.ctx, &types.QueryTraceBlockRequest{
 		Txs:         []*types.MsgEthereumTx{txMsg},
 		TraceConfig: endlessLoopTracer,
 	})
 	suite.Require().Equal(codes.InvalidArgument, status.Code(err))
-	suite.Require().ErrorContains(err, "custom JavaScript tracers are disabled")
+	suite.Require().ErrorContains(err, "unsupported tracer")
+
+	// muxTracer builds a child tracer for each key of its config, so a
+	// JavaScript child must be rejected the same way.
+	for _, muxConfig := range []string{
+		// The endless loop as a direct child.
+		`{"function(){for(;;){}}()":{}}`,
+		// The endless loop in an inner muxTracer.
+		`{"callTracer":{},"muxTracer":{"function(){for(;;){}}()":{}}}`,
+		// An inner muxTracer with only native children.
+		`{"muxTracer":{"callTracer":{}}}`,
+		// A built-in JavaScript tracer.
+		`{"callTracerLegacy":{}}`,
+		// A config the check cannot read as children.
+		`[]`,
+	} {
+		_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+			Msg: txMsg,
+			TraceConfig: &types.TraceConfig{
+				Tracer:           "muxTracer",
+				TracerJsonConfig: muxConfig,
+			},
+		})
+		suite.Require().Equal(codes.InvalidArgument, status.Code(err))
+		suite.Require().ErrorContains(err, "unsupported tracer")
+	}
 }
 
 // TestTraceJSTracersEnabled checks that the operator opt-in actually lets a
@@ -1324,6 +1373,24 @@ func (suite *KeeperTestSuite) TestTraceJSTracersEnabled() {
 	})
 	suite.Require().NoError(err)
 	suite.Require().Contains(string(trace.Data), "SSTORE")
+
+	// The tracer gets a copy of the code, so the stored code stays the same.
+	storedCode := func() []byte {
+		ctx := suite.app.NewUncachedContext(false, suite.ctx.BlockHeader())
+		account := suite.app.EvmKeeper.GetAccount(ctx, contractAddr)
+		return suite.app.EvmKeeper.GetCode(ctx, common.BytesToHash(account.CodeHash))
+	}
+	codeBefore := bytes.Clone(storedCode())
+
+	codeWriter := "{fault: function() {}, step: function(log, db) { db.getCode(log.contract.getAddress())[0] = 0; }, result: function() { return {}; }}"
+
+	_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+		Msg:         txMsg,
+		TraceConfig: &types.TraceConfig{Tracer: codeWriter},
+	})
+	suite.Require().NoError(err)
+	suite.Require().NotEmpty(codeBefore)
+	suite.Require().Equal(codeBefore, storedCode())
 }
 
 // TestTraceTimeoutCappedAtEthCallTimeout checks that a caller-supplied trace
