@@ -287,6 +287,8 @@ require (
 )
 
 replace (
+	// TODO: Use the math/v1.4.0-mezo tag once it is released.
+	cosmossdk.io/math => github.com/mezo-org/cosmos-sdk/math v0.0.0-20261228135609-5ed49126639b
 	cosmossdk.io/store => github.com/mezo-org/cosmos-sdk/store v1.1.1-mezo
 
 	// use cosmos fork of keyring
