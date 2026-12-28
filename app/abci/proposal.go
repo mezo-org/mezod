@@ -7,6 +7,7 @@ import (
 	"cosmossdk.io/log"
 
 	cmtabci "github.com/cometbft/cometbft/abci/types"
+	cmttypes "github.com/cometbft/cometbft/types"
 	"github.com/cosmos/cosmos-sdk/baseapp"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/mezo-org/mezod/app/abci/types"
@@ -184,7 +185,8 @@ func (ph *ProposalHandler) PrepareProposalHandler() sdk.PrepareProposalHandler {
 		txs := make([][]byte, 0)
 		txsBytes := int64(0)
 		for _, tx := range draftTxs {
-			txLen := int64(len(tx))
+			// Use the encoded size of the tx.
+			txLen := cmttypes.ComputeProtoSizeForTxs([]cmttypes.Tx{tx})
 			if txsBytes+txLen > req.MaxTxBytes {
 				break
 			}
