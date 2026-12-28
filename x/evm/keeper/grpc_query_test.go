@@ -1240,21 +1240,31 @@ func (suite *KeeperTestSuite) TestTraceTxNativeTracers() {
 	// with a zero timeout, the deadline is already expired, so the trace
 	// timeout goroutine fires immediately; without a nil guard it would call
 	// the nil Stop and crash the process on an unrecoverable goroutine panic.
-	keccakTrace, err := suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+	_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
 		Msg: txMsg,
 		TraceConfig: &types.TraceConfig{
 			Tracer:  "keccak256PreimageTracer",
 			Timeout: "0s",
 		},
 	})
-	suite.Require().NoError(err)
-	suite.Require().NotNil(keccakTrace)
+	suite.Require().ErrorContains(err, "execution timeout")
 
 	// muxTracer accepts native children while custom JavaScript tracers are
-	// disabled. Its Stop calls Stop on each child without a nil check, so
+	// disabled.
+	muxTrace, err := suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+		Msg: txMsg,
+		TraceConfig: &types.TraceConfig{
+			Tracer:           "muxTracer",
+			TracerJsonConfig: `{"keccak256PreimageTracer":{}}`,
+		},
+	})
+	suite.Require().NoError(err)
+	suite.Require().Contains(string(muxTrace.Data), `{"keccak256PreimageTracer":{"0x`)
+
+	// The Stop of muxTracer calls Stop on each child without a nil check, so
 	// with a zero timeout the keccak256PreimageTracer child panics in the
 	// timeout goroutine. That panic must not crash the process.
-	muxTrace, err := suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
+	_, err = suite.queryClient.TraceTx(suite.ctx, &types.QueryTraceTxRequest{
 		Msg: txMsg,
 		TraceConfig: &types.TraceConfig{
 			Tracer:           "muxTracer",
@@ -1262,8 +1272,7 @@ func (suite *KeeperTestSuite) TestTraceTxNativeTracers() {
 			Timeout:          "0s",
 		},
 	})
-	suite.Require().NoError(err)
-	suite.Require().Contains(string(muxTrace.Data), `{"keccak256PreimageTracer":{"0x`)
+	suite.Require().ErrorContains(err, "execution timeout")
 }
 
 // TestTraceJSTracersDisabled checks that trace queries reject a custom
@@ -1298,14 +1307,14 @@ func (suite *KeeperTestSuite) TestTraceJSTracersDisabled() {
 		TraceConfig: endlessLoopTracer,
 	})
 	suite.Require().Equal(codes.InvalidArgument, status.Code(err))
-	suite.Require().ErrorContains(err, "custom JavaScript tracers are disabled")
+	suite.Require().ErrorContains(err, "unsupported tracer")
 
 	_, err = suite.queryClient.TraceBlock(suite.ctx, &types.QueryTraceBlockRequest{
 		Txs:         []*types.MsgEthereumTx{txMsg},
 		TraceConfig: endlessLoopTracer,
 	})
 	suite.Require().Equal(codes.InvalidArgument, status.Code(err))
-	suite.Require().ErrorContains(err, "custom JavaScript tracers are disabled")
+	suite.Require().ErrorContains(err, "unsupported tracer")
 
 	// muxTracer builds a child tracer for each key of its config, so a
 	// JavaScript child must be rejected the same way.
@@ -1329,7 +1338,7 @@ func (suite *KeeperTestSuite) TestTraceJSTracersDisabled() {
 			},
 		})
 		suite.Require().Equal(codes.InvalidArgument, status.Code(err))
-		suite.Require().ErrorContains(err, "custom JavaScript tracers are disabled")
+		suite.Require().ErrorContains(err, "unsupported tracer")
 	}
 }
 

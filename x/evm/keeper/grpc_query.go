@@ -806,7 +806,7 @@ func (k *Keeper) traceTx(
 		if !k.enableJSTracers && usesJSTracer(traceConfig.Tracer, tracerJSONConfig) {
 			return nil, 0, status.Error(
 				codes.InvalidArgument,
-				"custom JavaScript tracers are disabled, only native tracers are accepted",
+				"unsupported tracer: custom JavaScript tracers and nested muxTracers are not accepted",
 			)
 		}
 
@@ -856,6 +856,11 @@ func (k *Keeper) traceTx(
 	res, _, err := k.ApplyMessageWithConfig(ctx, WrapMessageWithSource(*msg, tx), tracer, commitMessage, cfg, txConfig)
 	if err != nil {
 		return nil, 0, status.Error(codes.Internal, err.Error())
+	}
+
+	// Not every tracer reports the timeout in its result.
+	if errors.Is(deadlineCtx.Err(), context.DeadlineExceeded) {
+		return nil, 0, status.Error(codes.DeadlineExceeded, "execution timeout")
 	}
 
 	var result interface{}
