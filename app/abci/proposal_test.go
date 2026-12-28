@@ -10,6 +10,7 @@ import (
 
 	cmtabci "github.com/cometbft/cometbft/abci/types"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	cmttypes "github.com/cometbft/cometbft/types"
 	servermock "github.com/cosmos/cosmos-sdk/server/mock"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/mezo-org/mezod/app/abci/types"
@@ -660,6 +661,68 @@ func (s *ProposalHandlerTestSuite) TestPrepareProposalUsesSelectedTxs() {
 		res.Txs,
 		"expected the pseudo-tx followed by the selected transactions",
 	)
+}
+
+func (s *ProposalHandlerTestSuite) TestPrepareProposalUsesEncodedTxSize() {
+	injectedTx := types.InjectedTx{
+		Parts: map[uint32][]byte{1: []byte("pseudoTx1")},
+	}
+	injectedTxBytes, err := injectedTx.Marshal()
+	s.Require().NoError(err)
+
+	allTxs := append([][]byte{injectedTxBytes}, txsVector("tx1", "tx2")...)
+	allTxsSize := cmttypes.ComputeProtoSizeForTxs(cmttypes.ToTxs(allTxs))
+
+	tests := []struct {
+		name        string
+		maxTxBytes  int64
+		expectedTxs [][]byte
+	}{
+		{
+			name:        "all txs fit",
+			maxTxBytes:  allTxsSize,
+			expectedTxs: allTxs,
+		},
+		{
+			name:        "last tx does not fit",
+			maxTxBytes:  allTxsSize - 1,
+			expectedTxs: allTxs[:2],
+		},
+	}
+
+	for _, test := range tests {
+		s.Run(test.name, func() {
+			req := &cmtabci.RequestPrepareProposal{
+				Height:     101,
+				Txs:        txsVector("tx1", "tx2"),
+				MaxTxBytes: test.maxTxBytes,
+			}
+
+			subHandler := newMockProposalHandler()
+			subHandler.prepareProposalHandler.On(
+				"call",
+				mock.Anything,
+				req,
+			).Return(
+				&cmtabci.ResponsePrepareProposal{
+					Txs: append([][]byte{[]byte("pseudoTx1")}, req.Txs...),
+				},
+				nil,
+			)
+
+			s.handler = &ProposalHandler{
+				logger: s.logger,
+				subHandlers: map[VoteExtensionPart]IProposalHandler{
+					VoteExtensionPart(1): subHandler,
+				},
+				txSelector: passThroughTxSelector{},
+			}
+
+			res, err := s.handler.PrepareProposalHandler()(s.ctx, req)
+			s.Require().NoError(err)
+			s.Require().Equal(test.expectedTxs, res.Txs)
+		})
+	}
 }
 
 func (s *ProposalHandlerTestSuite) TestProcessProposal() {
